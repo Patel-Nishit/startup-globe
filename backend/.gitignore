@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+data/companies.json
+data/raw/
+data/app.db

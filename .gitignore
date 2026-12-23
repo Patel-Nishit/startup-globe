@@ -221,3 +221,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Startup Globe
+# The owner's private notes.
+ideas for this website
+# Downloaded and generated data, and the database with readers' submissions.
+# Only the GeoNames place files are kept: the backend needs them to start and no script downloads them.
+backend/data/*
+!backend/data/countryInfo.txt
+!backend/data/cities5000.zip
+node_modules/
+.next/
+*.tsbuildinfo
+.impeccable/hook.cache.json
