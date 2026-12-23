@@ -17,7 +17,8 @@ export type Startup = {
   rounds: [day: string, usd: number, stage?: Stage][];
   valuation?: number;
   /** The dated sale or listing behind an "acquired" or "listed" status. */
-  exit?: [day: string, text: string];
+  /** The sale or listing, and the site that reported it. */
+  exit?: [day: string, text: string, source: string];
   /** Where its newest round was found: "SEC", "Tech.eu", "techcrunch.com". */
   source: string;
   /** Whether it has a website, so a logo is worth asking for. */
@@ -28,7 +29,7 @@ export type Data = { startups: Startup[]; cities: Record<string, City> };
 
 /** How /api/startups sends a startup: a row in this order, to keep the download small. */
 export type Row = [id: string, name: string, industry: string, status: Status, city: string | null,
-  rounds: Startup["rounds"], valuation: number, exit: [day: string, text: string] | 0, source: string, logo: 0 | 1];
+  rounds: Startup["rounds"], valuation: number, exit: [day: string, text: string, source: string] | 0, source: string, logo: 0 | 1];
 
 type Brief = { id: string; name: string; industry: string; status: Status; about: string; raised: number };
 

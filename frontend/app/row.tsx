@@ -18,6 +18,14 @@ type Props = {
   onCity?: () => void;
 };
 
+/** A source's label, or "Stage not stated" when it says only that money was raised ("Round", "Funding round"). */
+const stageName = (kind: string) =>
+  /^(funding |venture )?(round|funding)?$|^undisclosed$|^venture$/i.test(
+    kind.trim(),
+  )
+    ? "Stage not stated"
+    : kind;
+
 /** "techcrunch.com" from an article's address. */
 const host = (url: string) => {
   try {
@@ -54,11 +62,7 @@ export default function Row({
         <Logo id={s.id} size={24} name={s.name} has={s.logo} />
         <span className="who">
           <strong>{s.name}</strong>
-          <span>
-            {place?.name ||
-              (s.industry !== "Other" && s.industry) ||
-              "Location not on record"}
-          </span>
+          <span>{place?.name || "Location not on record"}</span>
         </span>
         <span className={usd ? "sum" : "sum none"}>
           {usd ? dollars(usd) : "Not disclosed"}
@@ -179,7 +183,7 @@ function Details({
                   <Fragment key={i}>
                     <tr>
                       <td>{when(date)}</td>
-                      <td>{kind}</td>
+                      <td>{stageName(kind)}</td>
                       <td>{usd ? dollars(usd) : "Not disclosed"}</td>
                       <td>
                         {source ? (

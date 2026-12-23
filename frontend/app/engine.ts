@@ -100,7 +100,8 @@ export function createGlobe({ canvasBox, labels, cities, onHover, onPick }: Opti
     w = canvasBox.clientWidth;
     h = canvasBox.clientHeight;
     if (!w || !h) return;
-    const fit = (Math.min(w, h) * 0.78) / h;
+    // A narrow box leaves no room beside the globe for the tallest column, so the globe sits smaller there.
+    const fit = (Math.min(w, h) * (w < h * 1.2 ? 0.68 : 0.78)) / h;
     const before = home;
     home = 1 / Math.sin(Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * fit));
     controls.maxDistance = home * 1.4;

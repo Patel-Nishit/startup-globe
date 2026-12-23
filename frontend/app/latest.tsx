@@ -17,7 +17,13 @@ const KIND: Record<Stage, string> = {
   b: "Series B",
   c: "Series C or later",
 };
-export type Ended = { startup: Startup; day: string; text: string };
+export type Ended = {
+  startup: Startup;
+  day: string;
+  text: string;
+  /** The site that reported it, so a wrong record can be traced. */
+  source?: string;
+};
 
 const short = new Intl.DateTimeFormat("en", {
   day: "numeric",
@@ -43,6 +49,7 @@ export default function Latest({
   onPick,
   narrowed,
   place: city,
+  span,
 }: {
   raises: Raise[];
   exits: Ended[];
@@ -52,14 +59,18 @@ export default function Latest({
   narrowed: boolean;
   /** The chosen city, whose rounds alone are shown. */
   place?: string;
+  /** "this year", "in the last 30 days" or "across all years": the time range the panel set. */
+  span: string;
 }) {
   if (raises.length === 0 && exits.length === 0) return null;
   const where = (s: Startup) => (s.city && cities[s.city]?.name) || s.industry;
-  const titles = city
-    ? [`Latest rounds in ${city}`, `Exits in ${city}`]
-    : narrowed
-      ? ["Matching rounds", "Matching exits"]
-      : ["Latest rounds", "Recent exits"];
+  const titles = (
+    city
+      ? [`Latest rounds in ${city}`, `Exits in ${city}`]
+      : narrowed
+        ? ["Matching rounds", "Matching exits"]
+        : ["Latest rounds", "Exits"]
+  ).map((title) => `${title} ${span}`);
   const item = (
     s: Startup,
     day: string,
@@ -85,7 +96,12 @@ export default function Latest({
     </li>
   );
   return (
-    <section className="below" id="latest" aria-label="Latest rounds and exits">
+    <section
+      className="below"
+      id="latest"
+      tabIndex={-1}
+      aria-label="Latest rounds and exits"
+    >
       <div>
         <h2>{titles[0]}</h2>
         <ol>
@@ -100,11 +116,17 @@ export default function Latest({
           <p className="none">No exits match.</p>
         ) : (
           <ol>
-            {exits.map(({ startup: s, day, text }) => {
+            {exits.map(({ startup: s, day, text, source }) => {
               // "Acquired" or "Listed" as the headline, and the detail ("by Google") under the name.
               const verb = s.status === "listed" ? "Listed" : "Acquired";
               const rest = text.replace(new RegExp(`^${verb}\\b\\s*`, "i"), "");
-              return item(s, day, verb, "", rest || where(s));
+              return item(
+                s,
+                day,
+                verb,
+                source ? `via ${source}` : "",
+                rest || where(s),
+              );
             })}
           </ol>
         )}

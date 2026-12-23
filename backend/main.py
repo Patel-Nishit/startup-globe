@@ -333,13 +333,21 @@ DATASETS = {"yc": "Y Combinator", "crunchbase": "Crunchbase 2013", "valueaddvc":
             "wikidata": "Wikidata", "submission": "A reader", "techeu": "Tech.eu", "sec": "SEC"}
 
 
+# Placeholders sources write where a backer's name should be ("new investors", "undisclosed").
+NOT_A_BACKER = r"(new|other|existing|several|various|undisclosed|unnamed|unknown|private|individual)?\s*(investors?|backers?|angels?|others?|undisclosed)?|n/?a"
+
+
+def site_of(url):
+    """'https://www.wikidata.org/entity/Q1' -> 'wikidata.org', the short name of where something was reported."""
+    host = re.sub(r"^https?://(www\.)?", "", url or "").split("/")[0].lower()
+    return HOSTS.get(host, host)
+
+
 def origin(s):
     """The site behind the newest dated round ("SEC", "techcrunch.com"), else the dataset it came from."""
     dated = [r for r in s["rounds"] if r[0]]
     last = max(dated, key=lambda r: r[0]) if dated else []
-    url = last[3] if len(last) > 3 else None
-    host = re.sub(r"^https?://(www\.)?", "", url or "").split("/")[0].lower()
-    return HOSTS.get(host, host) or DATASETS.get((s.get("sources") or [""])[0], "")
+    return site_of(last[3] if len(last) > 3 else None) or DATASETS.get((s.get("sources") or [""])[0], "")
 
 
 def build(companies):
@@ -391,6 +399,8 @@ def build(companies):
     cities, startups, investors, by_city = {}, [], defaultdict(lambda: {"name": "", "rounds": []}), defaultdict(list)
     for s in details.values():
         for r in s["rounds"]:
+            if len(r) > 4 and r[4]:
+                r[4] = [b for b in r[4] if not re.fullmatch(NOT_A_BACKER, b.strip(), re.I)]
             for backer in (r[4] if len(r) > 4 and r[4] else []):
                 if key := slug(backer):
                     investors[key]["name"] = investors[key]["name"] or backer
@@ -410,10 +420,11 @@ def build(companies):
         # A row, not an object: the field names would otherwise repeat 90,000 times. Order matches types.ts.
         # The sale or listing that set its status, if dated, for "recent exits".
         ended = [e for e in s.get("events", []) if e[1] == s["status"] and re.match(r"\d{4}", e[0] or "")]
-        exit = [(ended[-1][0] + "-01-01")[:10], ended[-1][2]] if ended and s["status"] in ("acquired", "listed") else 0
+        exit = [(ended[-1][0] + "-01-01")[:10], ended[-1][2], site_of(ended[-1][4] if len(ended[-1]) > 4 else None)] \
+            if ended and s["status"] in ("acquired", "listed") else 0
         startups.append([s["id"], s["name"], s["industry"], s["status"], city and city["id"], rounds,
                          (s.get("valuation") or [0])[0], exit if exit and exit[0] <= today else 0,
-                         origin(s), int(bool(s["website"]))])
+                         origin(s), int(bool(s["website"]) and not logos.missing(s["website"]))])
     body = json.dumps({"startups": startups, "cities": cities}, ensure_ascii=False, separators=(",", ":")).encode()
     # Compressed once here rather than on every request.
     return {"list": gzip.compress(body, 9), "tag": f'"{zlib.crc32(body):x}"', "details": details,

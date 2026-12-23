@@ -197,7 +197,7 @@ print("logos ok")
 
 # Exits reach the globe list with their day and text; cities list their startups.
 rows, _ = built([], [extra(events=[["2015-06", "acquired", "Acquired by Big", None, ""]], status="acquired")])
-assert next(r for r in rows if r["id"] == "cb-1")["exit"] == ["2015-06-01", "Acquired by Big"]
+assert next(r for r in rows if r["id"] == "cb-1")["exit"] == ["2015-06-01", "Acquired by Big", ""]
 out = build([])
 assert all(sid in out["details"] for ids in out["by_city"].values() for sid in ids)
 print("exits on globe ok")
@@ -215,3 +215,9 @@ twins = {"a": {"id": "a", "name": "Viktor", "website": "", "rounds": [["2026-05-
 main.merge_twins(twins)
 assert len(twins) == 2 and "c" in twins and "v.ai" in [s["website"] for s in twins.values()]
 print("sectors and twins ok")
+
+import re
+assert re.fullmatch(main.NOT_A_BACKER, "new investors", re.I) and re.fullmatch(main.NOT_A_BACKER, "Undisclosed", re.I)
+assert not re.fullmatch(main.NOT_A_BACKER, "Sequoia Capital", re.I) and not re.fullmatch(main.NOT_A_BACKER, "Angel Fund One", re.I)
+assert main.site_of("https://www.wikidata.org/entity/Q1") == "wikidata.org" and main.site_of(None) == ""
+print("backers and sites ok")

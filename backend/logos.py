@@ -77,10 +77,20 @@ def icon(website):
     return None
 
 
+def cached(website):
+    return CACHE / hashlib.sha256(website.encode()).hexdigest()[:32]
+
+
+def missing(website):
+    """True once a site was asked and had no icon, so the list can say so and the browser never asks."""
+    path = cached(website)
+    return path.exists() and path.stat().st_size == 0
+
+
 def logo(website):
     """Cached icon for a website. A miss is cached too, as an empty file, so a site is only asked once."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / hashlib.sha256(website.encode()).hexdigest()[:32]
+    path = cached(website)
     if not path.exists():
         try:
             found = icon(website)

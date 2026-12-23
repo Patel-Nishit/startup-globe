@@ -2,6 +2,7 @@
 
 import {
   ArrowDownIcon,
+  CaretDownIcon,
   ArrowUpRightIcon,
   LinkSimpleIcon,
   MagnifyingGlassIcon,
@@ -160,12 +161,9 @@ export default function Home() {
       setSize(one<Size | "any">("size", ["any", ...Object.keys(SIZES)]));
       setView(one<View>("view", ["startups", "cities"]));
       setSort(one<Sort>("sort", ["raised", "newest", "name"]));
-      // A shared link with filters set shows them.
-      setFiltersOpen(
-        (["status", "industry", "stage", "size"] as const).some(
-          (key) => get(key) !== "any",
-        ),
-      );
+      // A shared link's filters show as chips; the drawer stays closed.
+      setFiltersOpen(false);
+      setShown(page());
       setOpen(null);
       setFeatured(null);
     }
@@ -380,12 +378,17 @@ export default function Home() {
     const found: Ended[] = [];
     for (const s of matches) {
       if (s.exit && s.exit[0] >= since && (!city || s.city === city))
-        found.push({ startup: s, day: s.exit[0], text: s.exit[1] });
+        found.push({
+          startup: s,
+          day: s.exit[0],
+          text: s.exit[1],
+          source: s.exit[2],
+        });
     }
     return found.sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
   }, [matches, city, span]);
 
-  const { list, lead } = useMemo(() => {
+  const { list, lead, named } = useMemo(() => {
     const here = city
       ? now.visible.filter((s) => s.city === city)
       : [...now.visible];
@@ -393,11 +396,11 @@ export default function Home() {
     const prefixed = search
       ? here.filter((s) => s.name.toLowerCase().startsWith(search))
       : [];
-    const lead =
-      (!city &&
-        (prefixed.find((s) => s.name.toLowerCase() === search) ??
-          (prefixed.length === 1 ? prefixed[0] : null))) ||
-      null;
+    const named =
+      prefixed.find((s) => s.name.toLowerCase() === search) ??
+      (prefixed.length === 1 ? prefixed[0] : null);
+    // Inside a city the heading stays the city; Enter still opens the named company.
+    const lead = city ? null : named;
     const order: Record<Sort, (a: Startup, b: Startup) => number> = {
       raised: (a, b) =>
         now.raised.get(b.id)! - now.raised.get(a.id)! ||
@@ -405,7 +408,7 @@ export default function Home() {
       newest: (a, b) => latestDay(b).localeCompare(latestDay(a)),
       name: (a, b) => a.name.localeCompare(b.name),
     };
-    const named = (s: Startup) => (s === lead ? 0 : 1);
+    const top = (s: Startup) => (s === named ? 0 : 1);
     const first = (s: Startup) => (s.id === featured ? 0 : 1);
     const picked =
       featured &&
@@ -413,22 +416,61 @@ export default function Home() {
       data?.startups.find((s) => s.id === featured);
     if (picked) here.push(picked);
     here.sort(
-      (a, b) => first(a) - first(b) || named(a) - named(b) || order[sort](a, b),
+      (a, b) => first(a) - first(b) || top(a) - top(b) || order[sort](a, b),
     );
-    return { list: here, lead };
+    return { list: here, lead, named };
   }, [now, city, sort, search, featured, data]);
 
-  const values = now[metric];
+  // Cities whose name starts with the search, busiest first, so "berlin" can open Berlin.
+  const places = useMemo(() => {
+    if (!data || search.length < 2) return [];
+    const found = new Map<string, number>();
+    for (const s of data.startups)
+      if (s.city && data.cities[s.city].name.toLowerCase().startsWith(search))
+        add(found, s.city, 1);
+    return [...found].sort((a, b) => b[1] - a[1]).slice(0, 2);
+  }, [data, search]);
+  // A search for a city's exact name ("berlin") leads with that city's own total.
+  const cityHit =
+    !city &&
+    !lead &&
+    data &&
+    places[0] &&
+    data.cities[places[0][0]].name.toLowerCase() === search
+      ? places[0][0]
+      : null;
+  const cityTotal = useMemo(() => {
+    if (!cityHit || !data) return null;
+    let usd = 0;
+    let n = 0;
+    for (const s of data.startups)
+      if (s.city === cityHit) {
+        n++;
+        for (const r of s.rounds) usd += r[1];
+      }
+    return { usd, n };
+  }, [cityHit, data]);
+
+  // During a search for many companies the globe counts them: summing lookalikes is the sum the panel refuses.
+  const counting = !!search && !lead && !cityHit;
+  const columns: Metric = counting ? "startups" : metric;
+  const values = useMemo((): Map<string, number> => {
+    const one = (id: string | null, usd: number, n: number) =>
+      new Map(id ? [[id, columns === "money" ? usd : n]] : []);
+    if (lead) return one(lead.city, now.raised.get(lead.id) ?? 0, 1);
+    if (cityHit && cityTotal) return one(cityHit, cityTotal.usd, cityTotal.n);
+    return now[columns];
+  }, [lead, cityHit, cityTotal, now, columns]);
   // The tallest column belongs to the biggest city; the floor keeps a small result from looking huge.
   const most = useMemo(
-    () => Math.max(metric === "money" ? 1e8 : 10, ...values.values()),
-    [values, metric],
+    () => Math.max(columns === "money" ? 1e8 : 10, ...values.values()),
+    [values, columns],
   );
   const ranking = useMemo(
     () => [...values].sort((a, b) => b[1] - a[1]),
     [values],
   );
-  const show = metric === "money" ? dollars : startupCount;
+  const show = columns === "money" ? dollars : startupCount;
   const place = city && data ? data.cities[city] : null;
   const total = city ? (now.money.get(city) ?? 0) : now.total;
   const focus = city ?? data?.startups.find((s) => s.id === open)?.city ?? null;
@@ -458,7 +500,7 @@ export default function Home() {
     setIndustry("any");
     setStage("any");
     setSize("any");
-    setShown(PAGE);
+    setShown(page());
   }
 
   // "/" finds, Escape closes the open row and then the city, arrows move through the list.
@@ -491,7 +533,7 @@ export default function Home() {
     setCity(id);
     setOpen(null);
     setFeatured(null);
-    setShown(PAGE);
+    setShown(page());
     // On a phone the results sit below the globe: bring the chosen city's summary into view.
     if (id && phone())
       requestAnimationFrame(() =>
@@ -499,15 +541,6 @@ export default function Home() {
       );
   }
 
-  // Cities whose name starts with the search, busiest first, so "berlin" can open Berlin.
-  const places = useMemo(() => {
-    if (!data || search.length < 2) return [];
-    const found = new Map<string, number>();
-    for (const s of data.startups)
-      if (s.city && data.cities[s.city].name.toLowerCase().startsWith(search))
-        add(found, s.city, 1);
-    return [...found].sort((a, b) => b[1] - a[1]).slice(0, 2);
-  }, [data, search]);
   function openPlace(id: string) {
     setQuery("");
     selectCity(id);
@@ -571,6 +604,41 @@ export default function Home() {
     setFeatured(s.id);
     setOpen(s.id);
   }
+  function focusRow(id: string) {
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          `.scroll [data-id="${CSS.escape(id)}"] .row`,
+        )
+        ?.focus({ preventScroll: !phone() }),
+    );
+  }
+  // The jump link moves focus too, so the next Tab continues in the section it shows.
+  function toLatest(e: React.MouseEvent) {
+    e.preventDefault();
+    const below = document.getElementById("latest");
+    below?.scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+    below?.focus({ preventScroll: true });
+  }
+  const hasLatest = latest.length > 0 || exits.length > 0;
+  const howCounted = (first: React.ReactNode) => (
+    <details className="counted">
+      <summary>
+        How it’s counted <CaretDownIcon size={12} aria-hidden />
+      </summary>
+      <p>{first}</p>
+      <p>
+        US amounts come from SEC filings and European ones from Tech.eu, so
+        regions aren’t comparable one to one. Most rounds elsewhere after 2013
+        are missing. A status is on record for {Math.round(known * 100)}% of
+        startups. <Link href="/sources">Sources</Link>
+      </p>
+    </details>
+  );
 
   function copyLink() {
     navigator.clipboard?.writeText(location.href).then(() => {
@@ -621,6 +689,8 @@ export default function Home() {
   );
   const items = list.slice(0, shown);
   const phone = () => matchMedia("(max-width: 800px)").matches;
+  // A phone shows ten rows at a time, so the latest rounds below are not 50 rows away.
+  const page = () => (phone() ? 10 : PAGE);
 
   return (
     <main>
@@ -637,6 +707,7 @@ export default function Home() {
               type="search"
               aria-label="Search startups"
               aria-keyshortcuts="/"
+              title="Press / to search, ↓ to move into the list, Esc to clear"
               placeholder="Search companies, cities, industries"
               value={query}
               onChange={(e) => {
@@ -644,7 +715,7 @@ export default function Home() {
                 setQuery(e.target.value);
                 setOpen(null);
                 setFeatured(null);
-                setShown(PAGE);
+                setShown(page());
               }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
@@ -661,15 +732,9 @@ export default function Home() {
                     data!.cities[first[0]].name.toLowerCase() === search
                   )
                     return openPlace(first[0]);
-                  if (lead) {
-                    setOpen(lead.id);
-                    requestAnimationFrame(() =>
-                      document
-                        .querySelector<HTMLElement>(
-                          `.scroll [data-id="${CSS.escape(lead.id)}"] .row`,
-                        )
-                        ?.focus(),
-                    );
+                  if (named) {
+                    setOpen(named.id);
+                    focusRow(named.id);
                   } else if (phone())
                     document.getElementById("results")?.scrollIntoView();
                 }
@@ -693,21 +758,28 @@ export default function Home() {
           ) : (
             !failed && <p className="scene-note">Loading startups…</p>
           )}
-          {data && (
-            <div className="legend">
-              <Switch
-                label="Columns show"
-                value={metric}
-                options={[
-                  ["money", "Money raised"],
-                  ["startups", "Number of startups"],
-                ]}
-                onChange={setMetric}
-              />
-            </div>
+          {data && counted === 0 && (
+            <p className="scene-empty">Nothing on the globe for this search</p>
           )}
           {data && (
-            <a className="more-below" href="#latest">
+            <div className="legend">
+              {counting ? (
+                <p>Columns count matching startups</p>
+              ) : (
+                <Switch
+                  label="Columns show"
+                  value={metric}
+                  options={[
+                    ["money", "Money raised"],
+                    ["startups", "Number of startups"],
+                  ]}
+                  onChange={setMetric}
+                />
+              )}
+            </div>
+          )}
+          {data && hasLatest && (
+            <a className="more-below" href="#latest" onClick={toLatest}>
               Latest rounds and exits <ArrowDownIcon size={14} aria-hidden />
             </a>
           )}
@@ -729,9 +801,11 @@ export default function Home() {
                       ? [lead.name, lead.city && data.cities[lead.city].name]
                           .filter(Boolean)
                           .join(", ")
-                      : query.trim()
-                        ? `Results for “${query.trim()}”`
-                        : "Worldwide"}
+                      : cityHit
+                        ? `${data.cities[cityHit].name}, ${data.cities[cityHit].country}`
+                        : query.trim()
+                          ? `Results for “${query.trim()}”`
+                          : "Worldwide"}
                 </h2>
                 {counted === 0 ? (
                   <>
@@ -804,6 +878,31 @@ export default function Home() {
                       {counted > 1 &&
                         `${now.raised.get(lead.id) || leadGap ? ". " : ""}${count(counted - 1)} other ${counted === 2 ? "startup matches" : "startups match"} “${query.trim()}”.`}
                     </p>
+                    <p className="status-line">
+                      {lead.status === "unknown"
+                        ? "Status not on record"
+                        : STATUS[lead.status]}
+                      {lead.exit && `: ${lead.exit[1]}`}
+                    </p>
+                    {howCounted(
+                      "This company’s own known rounds, each with its source in the table below.",
+                    )}
+                  </>
+                ) : cityHit && cityTotal ? (
+                  <>
+                    <p className="total">{dollars(cityTotal.usd)}</p>
+                    <p>
+                      raised in known rounds across all years by{" "}
+                      {startupCount(cityTotal.n)} in {data.cities[cityHit].name}
+                    </p>
+                    <div className="actions">
+                      <button onClick={() => openPlace(cityHit)}>
+                        Open {data.cities[cityHit].name}
+                      </button>
+                    </div>
+                    {howCounted(
+                      `Every startup located in ${data.cities[cityHit].name}, all years. Names that merely contain “${query.trim()}” are listed below and not added in.`,
+                    )}
                   </>
                 ) : search ? (
                   <>
@@ -814,9 +913,9 @@ export default function Home() {
                     <p>
                       {place
                         ? `In ${place.name}.`
-                        : `In ${count(now.startups.size)} ${now.startups.size === 1 ? "city" : "cities"}.`}{" "}
-                      Their amounts aren’t added up: they are different
-                      companies.
+                        : `In ${count(now.startups.size)} ${now.startups.size === 1 ? "city" : "cities"}.`}
+                      {counted > 1 &&
+                        " Their amounts aren’t added up: they are different companies."}
                     </p>
                     {place && (
                       <div className="actions">
@@ -824,6 +923,9 @@ export default function Home() {
                           Search all cities
                         </button>
                       </div>
+                    )}
+                    {howCounted(
+                      "Each startup’s own known rounds across all years. Different companies are never added together.",
                     )}
                   </>
                 ) : (
@@ -835,9 +937,11 @@ export default function Home() {
                       {total > 0 && `raised ${SPAN[span]} by `}
                       {startupCount(counted)}
                     </p>
-                    <details className="counted">
-                      <summary>How it’s counted</summary>
-                      <p>
+                    <p className="caveat">
+                      Known rounds only. The US and Europe are covered best.
+                    </p>
+                    {howCounted(
+                      <>
                         Known rounds only
                         {!place &&
                           `, from ${count(now.startups.size)} ${now.startups.size === 1 ? "city" : "cities"}`}
@@ -847,16 +951,19 @@ export default function Home() {
                         .
                         {carried &&
                           ` ${dollars(carried.usd)} of it is ${carried.names}.`}
-                      </p>
-                      <p>
-                        US amounts come from SEC filings and European ones from
-                        Tech.eu, so regions aren’t comparable one to one. A
-                        status is on record for {Math.round(known * 100)}% of
-                        startups. <Link href="/sources">Sources</Link>
-                      </p>
-                    </details>
+                      </>,
+                    )}
                   </>
                 )}
+                {stage !== "any" &&
+                  stage !== "none" &&
+                  counted > 0 &&
+                  now.unstaged > 0.05 && (
+                    <p className="stage-note">
+                      {Math.round(now.unstaged * 100)}% of rounds {SPAN[span]}{" "}
+                      have no stated stage and are left out.
+                    </p>
+                  )}
                 <p className="sr-only" aria-live="polite">
                   {counted === 0
                     ? "No matches"
@@ -876,7 +983,7 @@ export default function Home() {
                       ]}
                       onChange={(v) => {
                         setRange(v);
-                        setShown(PAGE);
+                        setShown(page());
                       }}
                     />
                   )}
@@ -888,7 +995,7 @@ export default function Home() {
                     Filters{filters.length > 0 && ` (${filters.length})`}
                   </button>
                   <button
-                    className="copy"
+                    className={place ? "copy beside" : "copy"}
                     onClick={copyLink}
                     aria-label={
                       copied ? "Link copied" : "Copy link to this view"
@@ -914,7 +1021,7 @@ export default function Home() {
                   </button>
                 )}
               </div>
-              <div className="controls">
+              <div className="controls" hidden={counted === 0}>
                 {!place && (
                   <Switch
                     label="List"
@@ -925,7 +1032,7 @@ export default function Home() {
                     ]}
                     onChange={(v) => {
                       setView(v);
-                      setShown(PAGE);
+                      setShown(page());
                     }}
                   />
                 )}
@@ -934,7 +1041,7 @@ export default function Home() {
                     <button
                       key={label}
                       className="chip"
-                      onClick={() => (clear(), setShown(PAGE))}
+                      onClick={() => (clear(), setShown(page()))}
                       aria-label={`Remove filter: ${label}`}
                     >
                       {label} <XIcon size={12} aria-hidden />
@@ -957,12 +1064,10 @@ export default function Home() {
                     value={status}
                     onChange={(e) => {
                       setStatus(e.target.value as Status | "any");
-                      setShown(PAGE);
+                      setShown(page());
                     }}
                   >
-                    <option value="any">
-                      Any status (known for {Math.round(known * 100)}%)
-                    </option>
+                    <option value="any">Any status</option>
                     {Object.entries(STATUS).map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -974,7 +1079,7 @@ export default function Home() {
                     value={industry}
                     onChange={(e) => {
                       setIndustry(e.target.value);
-                      setShown(PAGE);
+                      setShown(page());
                     }}
                   >
                     <option value="any">Any industry</option>
@@ -992,7 +1097,7 @@ export default function Home() {
                     value={stage}
                     onChange={(e) => {
                       setStage(e.target.value as StageFilter | "any");
-                      setShown(PAGE);
+                      setShown(page());
                     }}
                   >
                     <option value="any">Any stage</option>
@@ -1007,7 +1112,7 @@ export default function Home() {
                     value={size}
                     onChange={(e) => {
                       setSize(e.target.value as Size | "any");
-                      setShown(PAGE);
+                      setShown(page());
                     }}
                   >
                     <option value="any">Any round size</option>
@@ -1024,14 +1129,7 @@ export default function Home() {
                   >
                     <QuestionIcon size={18} />
                   </Link>
-                  {stage !== "any" &&
-                    stage !== "none" &&
-                    now.unstaged > 0.05 && (
-                      <p className="stage-note">
-                        {Math.round(now.unstaged * 100)}% of rounds {SPAN[span]}{" "}
-                        have no stated stage and are left out.
-                      </p>
-                    )}
+
                   {filtered && (
                     <button className="reset" onClick={resetFilters}>
                       Reset
@@ -1040,18 +1138,40 @@ export default function Home() {
                 </div>
               </div>
               <div className="scroll" key={`${city} ${view}`}>
-                {also}
+                {counted > 0 && (
+                  <p className="caption">
+                    {place || view === "startups"
+                      ? {
+                          raised: "Startups by money raised",
+                          newest: "Startups by newest round",
+                          name: "Startups A to Z",
+                        }[sort]
+                      : columns === "money"
+                        ? "Cities by money raised"
+                        : "Cities by number of startups"}{" "}
+                    {SPAN[span]}
+                  </p>
+                )}
+                {!lead && also}
                 {place || view === "startups" ? (
-                  <ul>{items.map(row)}</ul>
+                  lead ? (
+                    <>
+                      <ul>{items.slice(0, 1).map(row)}</ul>
+                      {also}
+                      <ul>{items.slice(1).map(row)}</ul>
+                    </>
+                  ) : (
+                    <ul>{items.map(row)}</ul>
+                  )
                 ) : (
                   <>
                     <ol>
-                      {ranking.slice(0, shown).map(([id, value]) => {
+                      {ranking.slice(0, shown).map(([id, value], i) => {
                         const n = now.startups.get(id) ?? 0;
                         const [lead, usd] = now.top.get(id) ?? ["", 0];
                         // One company carrying a city's money is the reason it ranks high, so say so.
                         const carried =
-                          metric === "money" &&
+                          columns === "money" &&
                           lead &&
                           (n === 1
                             ? lead
@@ -1064,11 +1184,13 @@ export default function Home() {
                               className="row"
                               onClick={() => selectCity(id)}
                             >
+                              <span className="rank">{i + 1}</span>
                               <span className="who">
                                 <strong>{data.cities[id].name}</strong>
                                 <span>
                                   {data.cities[id].country}
-                                  {metric === "money" && `, ${startupCount(n)}`}
+                                  {columns === "money" &&
+                                    `, ${startupCount(n)}`}
                                   {carried && `, ${carried}`}
                                 </span>
                               </span>
@@ -1083,35 +1205,20 @@ export default function Home() {
                 {rows > shown && (
                   <button
                     className="more"
-                    onClick={() => setShown(shown + PAGE)}
+                    onClick={() => setShown(shown + page())}
                   >
                     Show more
                   </button>
                 )}
-                <footer>
-                  <p>
-                    Recent amounts cover the US and Europe best. Elsewhere, most
-                    rounds after 2013 are missing because no open source covers
-                    them. Totals add up known rounds only. A status (private,
-                    acquired, listed or closed) is on record for{" "}
-                    {Math.round(known * 100)}% of startups.
-                  </p>
-                  <p>
-                    Data: SEC Form D filings, Tech.eu Funding Explorer,
-                    Crunchbase 2013 Snapshot © 2013, Value Add VC, Y Combinator,
-                    Wikipedia, Wikidata and GeoNames. Open a startup to see its
-                    source.
-                  </p>
-                  <p>
-                    Keys: / searches, ↑ and ↓ move through the list, Enter
-                    opens, Esc closes.
-                  </p>
-                  <p className="links">
-                    <Link href="/guide">How funding works</Link>
-                    <Link href="/about">About</Link>
-                    <Link href="/sources">Sources</Link>
-                  </p>
-                </footer>
+                <p className="list-end">
+                  {hasLatest && (
+                    <a href="#latest" onClick={toLatest}>
+                      Latest rounds and exits{" "}
+                      <ArrowDownIcon size={14} aria-hidden />
+                    </a>
+                  )}
+                  <Link href="/sources">Where these numbers come from</Link>
+                </p>
               </div>
             </>
           ) : failed ? (
@@ -1142,6 +1249,7 @@ export default function Home() {
           cities={data.cities}
           onPick={(s) => {
             pick(s);
+            focusRow(s.id);
             // Back up to the globe and the opened row; a phone scrolls to the results itself.
             if (!phone())
               scrollTo({
@@ -1153,7 +1261,32 @@ export default function Home() {
           }}
           narrowed={!!search || filtered}
           place={place?.name}
+          span={SPAN[span]}
         />
+      )}
+      {data && (
+        <footer className="page-foot">
+          <p>
+            Recent amounts cover the US and Europe best. Elsewhere, most rounds
+            after 2013 are missing because no open source covers them. Totals
+            add up known rounds only. A status (private, acquired, listed or
+            closed) is on record for {Math.round(known * 100)}% of startups.
+          </p>
+          <p>
+            Data: SEC Form D filings, Tech.eu Funding Explorer, Crunchbase 2013
+            Snapshot © 2013, Value Add VC, Y Combinator, Wikipedia, Wikidata and
+            GeoNames. Open a startup to see its source.
+          </p>
+          <p>
+            Keys: / searches, ↑ and ↓ move through the list, Enter opens, Esc
+            closes.
+          </p>
+          <p className="links">
+            <Link href="/guide">How funding works</Link>
+            <Link href="/about">About</Link>
+            <Link href="/sources">Sources</Link>
+          </p>
+        </footer>
       )}
     </main>
   );
