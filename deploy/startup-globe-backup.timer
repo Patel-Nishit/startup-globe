@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of backend/data/app.db
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+# Runs at the next boot if the server was off at 03:30.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

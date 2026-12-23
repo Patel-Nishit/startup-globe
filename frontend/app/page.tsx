@@ -700,6 +700,14 @@ export default function Home() {
       <div className="app">
         <header>
           <h1>Startup Globe</h1>
+          <Link
+            className="beta"
+            href="/ideas"
+            aria-label="Beta: send us an idea"
+            title="This is a beta. Tell us what to add."
+          >
+            Beta
+          </Link>
           <label className="search">
             <MagnifyingGlassIcon size={18} />
             <input
@@ -1218,6 +1226,7 @@ export default function Home() {
                     </a>
                   )}
                   <Link href="/sources">Where these numbers come from</Link>
+                  <Link href="/ideas">Send an idea</Link>
                 </p>
               </div>
             </>
@@ -1285,6 +1294,7 @@ export default function Home() {
             <Link href="/guide">How funding works</Link>
             <Link href="/about">About</Link>
             <Link href="/sources">Sources</Link>
+            <Link href="/ideas">Send an idea</Link>
           </p>
         </footer>
       )}

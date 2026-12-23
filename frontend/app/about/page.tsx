@@ -102,6 +102,9 @@ export default function AboutPage() {
               <li key={item}>{item}</li>
             ))}
           </ul>
+          <p>
+            This is a beta, and readers decide what comes next. <Link href="/ideas">Send an idea</Link>.
+          </p>
         </section>
         <p className="credit">
           Where the data comes from and what we keep about visitors: <Link href="/sources">Sources and privacy</Link>.

@@ -92,6 +92,28 @@ class Submission(BaseModel):
         return self
 
 
+IDEAS = """CREATE TABLE IF NOT EXISTS ideas (
+    id INTEGER PRIMARY KEY, created REAL NOT NULL, text TEXT NOT NULL,
+    email TEXT  -- never shown on the site
+)"""
+
+
+class Idea(BaseModel):
+    text: str = Field(min_length=3, max_length=2000)
+    email: str = Field("", max_length=200)
+    nickname: str = ""  # left empty by people; bots fill every field
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def email_address(cls, value):
+        return Submission.email_address(value)
+
+
 HITS = "CREATE TABLE IF NOT EXISTS hits (kind TEXT NOT NULL, who TEXT NOT NULL, at REAL NOT NULL)"
 
 
@@ -100,6 +122,7 @@ def connect():
     db.row_factory = sqlite3.Row
     db.execute(SCHEMA)
     db.execute(HITS)
+    db.execute(IDEAS)
     return closing(db)
 
 
@@ -124,6 +147,19 @@ def add(s: Submission):
         fields = s.model_dump(exclude={"nickname"}) | {"day": s.day and s.day.isoformat(), "created": time.time()}
         names = ", ".join(fields)
         db.execute(f"INSERT INTO submissions ({names}) VALUES ({', '.join('?' * len(fields))})", list(fields.values()))
+
+
+def add_idea(i: Idea):
+    with connect() as db, db:
+        # shortcut: ideas are never deleted from the site, past 5,000 new ones wait; add a "done" button when that nears.
+        if db.execute("SELECT count(*) FROM ideas").fetchone()[0] >= 5000:
+            raise OverflowError
+        db.execute("INSERT INTO ideas (created, text, email) VALUES (?, ?, ?)", [time.time(), i.text, i.email])
+
+
+def ideas():
+    with connect() as db:
+        return [dict(r) for r in db.execute("SELECT * FROM ideas ORDER BY created DESC LIMIT 300")]
 
 
 def listing(state):

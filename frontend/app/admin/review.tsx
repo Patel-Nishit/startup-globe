@@ -27,16 +27,28 @@ export default function Review() {
   const [token, setToken] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState("");
+  const [ideas, setIdeas] = useState<
+    { id: number; created: number; text: string; email: string }[]
+  >([]);
 
-  async function call(path: string, method = "GET") {
-    const r = await fetch(`/api/admin/submissions${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
+  async function call(
+    path: string,
+    method = "GET",
+    base = "/api/admin/submissions",
+  ) {
+    const r = await fetch(`${base}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}` },
+    });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.detail ?? `The server answered ${r.status}.`);
+    if (!r.ok)
+      throw new Error(body.detail ?? `The server answered ${r.status}.`);
     return body;
   }
   async function refresh() {
     try {
       setEntries(await call(""));
+      setIdeas(await call("", "GET", "/api/admin/ideas"));
       setError("");
       sessionStorage.setItem("admin", token!);
     } catch (e) {
@@ -71,7 +83,13 @@ export default function Review() {
       >
         <div className="field">
           <label htmlFor="token">Password</label>
-          <input id="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} required />
+          <input
+            id="token"
+            type="password"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            required
+          />
           <p>The ADMIN_TOKEN the backend was started with.</p>
         </div>
         {error && (
@@ -86,7 +104,9 @@ export default function Review() {
   return (
     <div className="review">
       <p className="lead">
-        {entries.length === 0 ? "Nothing is waiting." : `${entries.length} waiting. Open the link before approving.`}
+        {entries.length === 0
+          ? "Nothing is waiting."
+          : `${entries.length} waiting. Open the link before approving.`}
       </p>
       {error && (
         <p className="error" role="alert">
@@ -98,7 +118,10 @@ export default function Review() {
           <h2>
             {e.startup_id ? (
               <>
-                Correction to <Link href={`/startup/${encodeURIComponent(e.startup_id)}`}>{e.name}</Link>
+                Correction to{" "}
+                <Link href={`/startup/${encodeURIComponent(e.startup_id)}`}>
+                  {e.name}
+                </Link>
               </>
             ) : (
               `New: ${e.name}`
@@ -140,6 +163,17 @@ export default function Review() {
             <button onClick={() => decide(e.id, "approve")}>Approve</button>
             <button onClick={() => decide(e.id, "reject")}>Reject</button>
           </div>
+        </section>
+      ))}
+      <h2 className="ideas-title">Ideas from readers</h2>
+      {ideas.length === 0 && <p>None yet.</p>}
+      {ideas.map((i) => (
+        <section key={i.id}>
+          <p className="idea">{i.text}</p>
+          <p className="meta">
+            {new Date(i.created * 1000).toLocaleString("en")}
+            {i.email && `, ${i.email}`}
+          </p>
         </section>
       ))}
     </div>

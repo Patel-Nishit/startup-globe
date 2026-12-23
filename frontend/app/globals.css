@@ -333,3 +333,13 @@ tr.backers td { padding: 2px 0 8px; color: var(--soft); font-size: 13px; white-s
   .canvas, .labels { bottom: 56px; }
   .legend { bottom: 6px; }
 }
+
+/* Beta label beside the site name; it opens the ideas form. */
+.beta { flex: none; margin-left: -12px; padding: 3px 8px; border-radius: 6px; background: var(--tint); color: var(--deep); font-size: 12px; font-weight: 600; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .beta:hover { background: #d8e6df; } }
+.aside { margin-top: 32px; color: var(--soft); }
+.ideas-title { margin-top: 48px; }
+.idea { white-space: pre-wrap; color: var(--ink); }
+.review .meta { margin-top: 6px; color: var(--soft); font-size: 13px; }
+
+@media (max-width: 800px) { .beta { margin-left: 4px; } }

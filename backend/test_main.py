@@ -221,3 +221,17 @@ assert re.fullmatch(main.NOT_A_BACKER, "new investors", re.I) and re.fullmatch(m
 assert not re.fullmatch(main.NOT_A_BACKER, "Sequoia Capital", re.I) and not re.fullmatch(main.NOT_A_BACKER, "Angel Fund One", re.I)
 assert main.site_of("https://www.wikidata.org/entity/Q1") == "wikidata.org" and main.site_of(None) == ""
 print("backers and sites ok")
+
+import os, pathlib, tempfile
+env = pathlib.Path(tempfile.mktemp())
+env.write_text("# note\nZZ_A=1\nZZ_B='two'\nZZ_C=\nPATH=nope\n")
+main.read_env(env)
+assert os.environ["ZZ_A"] == "1" and os.environ["ZZ_B"] == "two" and "ZZ_C" not in os.environ and os.environ["PATH"] != "nope"
+from submissions import Idea
+assert Idea(text=" more cities ").text == "more cities"
+try:
+    Idea(text="hello", email="bad")
+    raise AssertionError("email not checked")
+except ValueError:
+    pass
+print("env and ideas ok")

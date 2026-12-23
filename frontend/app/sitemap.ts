@@ -21,5 +21,5 @@ export default async function sitemap(props: { id: Promise<string> }): Promise<M
   const pages = startups.slice(id * PER_FILE, (id + 1) * PER_FILE).map((sid) => ({
     url: `${SITE}/startup/${encodeURIComponent(sid)}`,
   }));
-  return id === 0 ? [{ url: SITE }, { url: `${SITE}/about` }, { url: `${SITE}/sources` }, { url: `${SITE}/guide` }, { url: `${SITE}/submit` }, ...pages] : pages;
+  return id === 0 ? [{ url: SITE }, { url: `${SITE}/about` }, { url: `${SITE}/sources` }, { url: `${SITE}/guide` }, { url: `${SITE}/submit` }, { url: `${SITE}/ideas` }, ...pages] : pages;
 }

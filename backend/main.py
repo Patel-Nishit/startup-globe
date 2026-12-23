@@ -25,8 +25,19 @@ from urllib.parse import urlparse
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
 
-import logos
-from submissions import Submission, add, apply, approved, domain, listing, note, review, too_many, website_checks
+def read_env(path=Path(__file__).parent / ".env"):
+    """KEY=value lines from backend/.env. A variable already set in the shell wins."""
+    if path.exists():
+        for line in path.read_text().splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() and not key.lstrip().startswith("#") and value.strip():
+                os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+
+
+read_env()
+
+import logos  # noqa: E402  (after read_env, so every module sees the settings)
+from submissions import Idea, Submission, add, add_idea, ideas, apply, approved, domain, listing, note, review, too_many, website_checks
 
 DATA = Path(__file__).parent / "data"
 COMPANIES = DATA / "companies.json"
@@ -643,6 +654,21 @@ def submit(s: Submission, request: Request):
     return {"ok": True}
 
 
+@app.post("/api/ideas", status_code=201)
+def idea(i: Idea, request: Request):
+    if i.nickname:
+        return {"ok": True}
+    who = address(request)
+    if too_many("idea", who, 5, 3600):
+        raise HTTPException(429, "You've sent 5 ideas in the last hour. Please try again later.")
+    try:
+        add_idea(i)
+    except OverflowError:
+        raise HTTPException(503, "We have more ideas than we can read right now. Please try again in a few days.")
+    note("idea", who)
+    return {"ok": True}
+
+
 def admin(request: Request, authorization: str = Header("")):
     token = os.environ.get("ADMIN_TOKEN", "")
     if not token:
@@ -661,6 +687,11 @@ def admin(request: Request, authorization: str = Header("")):
 @app.get("/api/admin/submissions", dependencies=[Depends(admin)])
 def pending(state: Literal["pending", "approved", "rejected"] = "pending"):
     return listing(state)
+
+
+@app.get("/api/admin/ideas", dependencies=[Depends(admin)])
+def read_ideas():
+    return ideas()
 
 
 @app.post("/api/admin/submissions/{submission_id}/{decision}", dependencies=[Depends(admin)])

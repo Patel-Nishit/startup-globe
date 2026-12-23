@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up readers' submissions and ideas (backend/data/app.db)
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/startup-globe/backend
+ExecStart=/home/ubuntu/startup-globe/backend/.venv/bin/python backup.py

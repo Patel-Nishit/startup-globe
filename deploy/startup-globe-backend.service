@@ -1,0 +1,14 @@
+[Unit]
+Description=Startup Globe backend (FastAPI)
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/startup-globe/backend
+# Settings come from backend/.env, read by main.py.
+ExecStart=/home/ubuntu/startup-globe/backend/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
